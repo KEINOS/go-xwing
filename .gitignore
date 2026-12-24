@@ -19,6 +19,3 @@
 !/xwing/xwing_unit_test.go
 !/xwing/testdata/
 !/xwing/testdata/draft-11.json
-
-# Local reference material.
-/_references/
