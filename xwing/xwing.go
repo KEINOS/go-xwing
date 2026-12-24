@@ -50,9 +50,13 @@ type PrivateKey struct {
 
 // GenerateKey creates a private key using the system CSPRNG.
 func GenerateKey() (*PrivateKey, error) {
+	return generateKey(rand.Reader)
+}
+
+func generateKey(random io.Reader) (*PrivateKey, error) {
 	var seed [PrivateKeySize]byte
 
-	_, err := io.ReadFull(rand.Reader, seed[:])
+	_, err := io.ReadFull(random, seed[:])
 	if err != nil {
 		return nil, fmt.Errorf("xwing: generate key seed: %w", err)
 	}
@@ -105,13 +109,15 @@ func NewPublicKey(encoded []byte) (*PublicKey, error) {
 	return &PublicKey{pq: mlkemKey, x: x25519Key}, nil
 }
 
-// PublicKey returns the corresponding public key, or nil for an invalid receiver.
+// PublicKey returns a copy of the corresponding public key, or nil for an invalid receiver.
 func (k *PrivateKey) PublicKey() *PublicKey {
-	if k == nil {
+	if k == nil || k.public == nil {
 		return nil
 	}
 
-	return k.public
+	public := *k.public
+
+	return &public
 }
 
 // Bytes returns a copy of the secret seed, or nil for an invalid receiver.

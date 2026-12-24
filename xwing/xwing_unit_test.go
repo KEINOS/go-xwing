@@ -8,9 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"strconv"
 	"testing"
+	"testing/iotest"
 )
 
 type vector struct {
@@ -19,6 +21,23 @@ type vector struct {
 	Eseed string `json:"eseed"`
 	CT    string `json:"ct"`
 	SS    string `json:"ss"`
+}
+
+func TestGenerateKeyReaderFailure(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range []int{0, PrivateKeySize - 1} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			t.Parallel()
+
+			reader := io.MultiReader(bytes.NewReader(make([]byte, size)), iotest.ErrReader(io.ErrClosedPipe))
+
+			key, err := generateKey(reader)
+			if key != nil || !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatalf("after %d bytes, expected nil key and wrapped reader error, got %v", size, err)
+			}
+		})
+	}
 }
 
 func TestDraft11Decapsulation(t *testing.T) {
@@ -208,5 +227,36 @@ func requireBytes(t *testing.T, label string, got, want []byte) {
 
 	if !bytes.Equal(got, want) {
 		t.Fatalf("%s mismatch", label)
+	}
+}
+
+func TestPublicKeyAssignmentDoesNotChangePrivateKey(t *testing.T) {
+	t.Parallel()
+
+	other, err := GenerateKey()
+	mustSucceed(t, err)
+
+	var zero PublicKey
+
+	for name, replacement := range map[string]PublicKey{"different": *other.PublicKey(), "zero": zero} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			key, err := GenerateKey()
+			mustSucceed(t, err)
+
+			public := key.PublicKey()
+			original := public.Bytes()
+			secret, ciphertext, err := public.Encapsulate()
+			mustSucceed(t, err)
+
+			*public = replacement
+
+			requireBytes(t, "public key", key.PublicKey().Bytes(), original)
+
+			recovered, err := key.Decapsulate(ciphertext)
+			mustSucceed(t, err)
+			requireBytes(t, "shared secret", recovered, secret)
+		})
 	}
 }
