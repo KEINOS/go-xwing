@@ -9,6 +9,7 @@ import (
 	"crypto/sha3"
 	"errors"
 	"fmt"
+	"io"
 )
 
 const (
@@ -51,7 +52,10 @@ type PrivateKey struct {
 func GenerateKey() (*PrivateKey, error) {
 	var seed [PrivateKeySize]byte
 
-	rand.Read(seed[:])
+	_, err := io.ReadFull(rand.Reader, seed[:])
+	if err != nil {
+		return nil, fmt.Errorf("xwing: generate key seed: %w", err)
+	}
 
 	return NewPrivateKey(seed[:])
 }

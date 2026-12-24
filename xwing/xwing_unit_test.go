@@ -7,6 +7,7 @@ import (
 	"crypto/mlkem/mlkemtest"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 	"testing"
@@ -102,8 +103,12 @@ func TestInvalidInputs(t *testing.T) {
 	_, err = NewPublicKey(append(key.PublicKey().Bytes(), 0))
 	requireError(t, err)
 
-	_, err = key.Decapsulate(make([]byte, CiphertextSize+1))
-	requireError(t, err)
+	for _, size := range []int{0, CiphertextSize - 1, CiphertextSize + 1} {
+		secret, err := key.Decapsulate(make([]byte, size))
+		if secret != nil || !errors.Is(err, errCiphertext) {
+			t.Fatalf("ciphertext length %d: expected a length error and nil secret, got %v", size, err)
+		}
+	}
 
 	encoded := key.PublicKey().Bytes()
 	clear(encoded[mlkem.EncapsulationKeySize768:])
@@ -121,6 +126,38 @@ func TestInvalidInputs(t *testing.T) {
 
 	_, err = NewPublicKey(encoded)
 	requireError(t, err)
+}
+
+func TestUninitializedPrivateKeys(t *testing.T) {
+	t.Parallel()
+
+	var zero PrivateKey
+	for _, key := range []*PrivateKey{nil, &zero} {
+		if key.Bytes() != nil || key.PublicKey() != nil {
+			t.Fatal("uninitialized private key returned key material")
+		}
+
+		secret, err := key.Decapsulate(make([]byte, CiphertextSize))
+		if secret != nil || !errors.Is(err, errPrivateKey) {
+			t.Fatalf("expected a private-key error and nil secret, got %v", err)
+		}
+	}
+}
+
+func TestUninitializedPublicKeys(t *testing.T) {
+	t.Parallel()
+
+	var zero PublicKey
+	for _, key := range []*PublicKey{nil, &zero} {
+		if key.Bytes() != nil {
+			t.Fatal("uninitialized public key returned key material")
+		}
+
+		secret, ciphertext, err := key.Encapsulate()
+		if secret != nil || ciphertext != nil || !errors.Is(err, errPublicKey) {
+			t.Fatalf("expected a public-key error and nil outputs, got %v", err)
+		}
+	}
 }
 
 func loadVectors(t *testing.T) []vector {
