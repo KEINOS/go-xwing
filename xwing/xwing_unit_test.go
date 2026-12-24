@@ -1,0 +1,175 @@
+package xwing
+
+import (
+	"bytes"
+	"crypto/ecdh"
+	"crypto/mlkem"
+	"crypto/mlkem/mlkemtest"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"strconv"
+	"testing"
+)
+
+type vector struct {
+	Seed  string `json:"seed"`
+	PK    string `json:"pk"`
+	Eseed string `json:"eseed"`
+	CT    string `json:"ct"`
+	SS    string `json:"ss"`
+}
+
+func TestDraft11Decapsulation(t *testing.T) {
+	t.Parallel()
+
+	for index, entry := range loadVectors(t) {
+		t.Run(strconv.Itoa(index+1), func(t *testing.T) {
+			t.Parallel()
+
+			seed := decodeHex(t, entry.Seed)
+			key, err := NewPrivateKey(seed)
+			mustSucceed(t, err)
+			requireBytes(t, "private key", key.Bytes(), seed)
+			requireBytes(t, "public key", key.PublicKey().Bytes(), decodeHex(t, entry.PK))
+
+			secret, err := key.Decapsulate(decodeHex(t, entry.CT))
+			mustSucceed(t, err)
+			requireBytes(t, "shared secret", secret, decodeHex(t, entry.SS))
+		})
+	}
+}
+
+func TestDraft11Encapsulation(t *testing.T) {
+	t.Parallel()
+
+	for index, entry := range loadVectors(t) {
+		t.Run(strconv.Itoa(index+1), func(t *testing.T) {
+			t.Parallel()
+
+			publicBytes := decodeHex(t, entry.PK)
+			key, err := NewPublicKey(publicBytes)
+			mustSucceed(t, err)
+			requireBytes(t, "public key", key.Bytes(), publicBytes)
+
+			randomness := decodeHex(t, entry.Eseed)
+			ephemeral, err := ecdh.X25519().NewPrivateKey(randomness[SharedSecretSize:])
+			mustSucceed(t, err)
+
+			secretPQ, cipherPQ, err := mlkemtest.Encapsulate768(key.pq, randomness[:SharedSecretSize])
+			mustSucceed(t, err)
+
+			secret, ciphertext, err := key.finishEncapsulation(ephemeral, secretPQ, cipherPQ)
+			mustSucceed(t, err)
+			requireBytes(t, "ciphertext", ciphertext, decodeHex(t, entry.CT))
+			requireBytes(t, "shared secret", secret, decodeHex(t, entry.SS))
+		})
+	}
+}
+
+func TestRoundTripAndImplicitRejection(t *testing.T) {
+	t.Parallel()
+
+	key, err := GenerateKey()
+	mustSucceed(t, err)
+
+	secret, ciphertext, err := key.PublicKey().Encapsulate()
+	mustSucceed(t, err)
+
+	recovered, err := key.Decapsulate(ciphertext)
+	mustSucceed(t, err)
+	requireBytes(t, "shared secret", recovered, secret)
+
+	ciphertext[0] ^= 1
+
+	recovered, err = key.Decapsulate(ciphertext)
+	mustSucceed(t, err)
+
+	if bytes.Equal(recovered, secret) {
+		t.Fatal("changed ML-KEM ciphertext returned the original secret")
+	}
+}
+
+func TestInvalidInputs(t *testing.T) {
+	t.Parallel()
+
+	key, err := GenerateKey()
+	mustSucceed(t, err)
+
+	_, err = NewPrivateKey(append(key.Bytes(), 0))
+	requireError(t, err)
+
+	_, err = NewPublicKey(append(key.PublicKey().Bytes(), 0))
+	requireError(t, err)
+
+	_, err = key.Decapsulate(make([]byte, CiphertextSize+1))
+	requireError(t, err)
+
+	encoded := key.PublicKey().Bytes()
+	clear(encoded[mlkem.EncapsulationKeySize768:])
+
+	lowOrder, err := NewPublicKey(encoded)
+	mustSucceed(t, err)
+
+	_, _, err = lowOrder.Encapsulate()
+	requireError(t, err)
+
+	_, err = key.Decapsulate(make([]byte, CiphertextSize))
+	requireError(t, err)
+
+	encoded[0], encoded[1] = 0xff, 0xff
+
+	_, err = NewPublicKey(encoded)
+	requireError(t, err)
+}
+
+func loadVectors(t *testing.T) []vector {
+	t.Helper()
+
+	data, err := os.ReadFile("testdata/draft-11.json")
+	mustSucceed(t, err)
+
+	var vectors []vector
+
+	mustSucceed(t, json.Unmarshal(data, &vectors))
+
+	const appendixVectorCount = 3
+	if len(vectors) != appendixVectorCount {
+		t.Fatalf("got %d Appendix C vectors, want %d", len(vectors), appendixVectorCount)
+	}
+
+	return vectors
+}
+
+func decodeHex(t *testing.T, encoded string) []byte {
+	t.Helper()
+
+	decoded, err := hex.DecodeString(encoded)
+	mustSucceed(t, err)
+
+	return decoded
+}
+
+func mustSucceed(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requireError(t *testing.T, err error) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func requireBytes(t *testing.T, label string, got, want []byte) {
+	t.Helper()
+
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s mismatch", label)
+	}
+}

@@ -1,0 +1,24 @@
+# Ignore everything unless explicitly allowed below.
+*
+
+# Repository configuration and entry points.
+!/.gitignore
+!/.editorconfig
+!/.golangci.yml
+!/.markdownlint-cli2.yaml
+!/.yamlfmt
+!/Makefile
+!/go.mod
+!/main.go
+!/main_unit_test.go
+
+# X-Wing implementation, tests, examples, and test vectors.
+!/xwing/
+!/xwing/xwing.go
+!/xwing/xwing_example_test.go
+!/xwing/xwing_unit_test.go
+!/xwing/testdata/
+!/xwing/testdata/draft-11.json
+
+# Local reference material.
+/_references/
