@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	genName = "gen"
-	encName = "enc"
-	decName = "dec"
+	longHelp = "--help"
+	genName  = "gen"
+	encName  = "enc"
+	decName  = "dec"
 )
 
 func invoke(t *testing.T, want int, args ...string) string {
@@ -66,10 +67,35 @@ func TestHelpAndUsage(t *testing.T) {
 	t.Parallel()
 
 	short := invoke(t, 0, "-h")
+	long := invoke(t, 0, longHelp)
+
 	if short != invoke(t, 0) || strings.Contains(short, "cmp ") ||
-		!strings.Contains(invoke(t, 0, "--help"), "cmp alice.secret bob.secret") {
+		!strings.Contains(long, "cmp alice.secret bob.secret") {
 		t.Fatal("incorrect help")
 	}
+
+	for _, hint := range []string{"./-k", "Input symlinks", "within their directory"} {
+		if !strings.Contains(long, hint) {
+			t.Errorf("missing help text %q", hint)
+		}
+	}
+}
+
+func TestExtraHelpArguments(t *testing.T) {
+	t.Parallel()
+
+	for _, option := range []string{"-h", longHelp} {
+		var out, diagnostic bytes.Buffer
+
+		code := run([]string{option, "extra"}, &out, &diagnostic)
+		if code != 2 || out.Len() != 0 || !strings.Contains(diagnostic.String(), option+" takes no arguments") {
+			t.Errorf("xwing %s extra: exit %d, stdout %q, stderr %q", option, code, out.String(), diagnostic.String())
+		}
+	}
+}
+
+func TestInvalidUsage(t *testing.T) {
+	t.Parallel()
 
 	for _, args := range [][]string{
 		{"demo"},
@@ -153,7 +179,7 @@ func TestReadFromErrors(t *testing.T) {
 func TestCommandHelpAndWriteFailure(t *testing.T) {
 	t.Parallel()
 
-	for _, arg := range []string{"-h", "--help"} {
+	for _, arg := range []string{"-h", longHelp} {
 		var out bytes.Buffer
 
 		err := dispatch([]string{"gen", arg}, &out)
@@ -161,7 +187,7 @@ func TestCommandHelpAndWriteFailure(t *testing.T) {
 			t.Fatalf("gen %s: output %q, error %v", arg, out.String(), err)
 		}
 
-		if strings.Contains(out.String(), "cmp alice.secret") != (arg == "--help") {
+		if strings.Contains(out.String(), "cmp alice.secret") != (arg == longHelp) {
 			t.Fatalf("gen %s: incorrect detailed help", arg)
 		}
 	}
@@ -214,7 +240,7 @@ func TestMalformedPublicKeyFile(t *testing.T) {
 	}
 
 	err = encapsulate(paths{publicIn: public, encOut: filepath.Join(dir, "enc"), secretOut: filepath.Join(dir, "secret")})
-	if err == nil || !strings.Contains(err.Error(), "read public key: xwing: import ML-KEM public key") {
+	if err == nil || !strings.Contains(err.Error(), "parse public key: xwing: import ML-KEM public key") {
 		t.Fatalf("malformed public key: %v", err)
 	}
 

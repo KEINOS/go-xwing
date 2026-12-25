@@ -26,6 +26,8 @@ Use xwing <command> -h for arguments or xwing --help for a complete example.
 // details extends the help for --help with a complete example.
 const details = `
 Use raw binary files. All paths are required. Outputs must be new files.
+Input symlinks must use relative paths and stay within their directory.
+For a file name starting with a dash, use a path such as ./-k.
 Keep private keys and shared secrets private. Exchange only the public key
 and the encapsulation (KEM ciphertext). Verify the public key's origin.
 
@@ -163,7 +165,11 @@ func dispatch(args []string, out io.Writer) error {
 		return help(out, overview)
 	}
 
-	if slices.Equal(args, []string{"--help"}) {
+	if slices.Contains([]string{"-h", "--help"}, args[0]) {
+		if len(args) > 1 {
+			return fmt.Errorf("%w: %s takes no arguments", errUsage, args[0])
+		}
+
 		return help(out, overview+details)
 	}
 
@@ -228,7 +234,7 @@ func encapsulate(files paths) error {
 
 	key, err := xwing.NewPublicKey(encoded)
 	if err != nil {
-		return fmt.Errorf("read public key: %w", err)
+		return fmt.Errorf("parse public key: %w", err)
 	}
 
 	secret, ciphertext, err := key.Encapsulate()
