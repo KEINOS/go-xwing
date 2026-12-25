@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/iotest"
 )
@@ -108,6 +109,51 @@ func TestRoundTripAndImplicitRejection(t *testing.T) {
 
 	if bytes.Equal(recovered, secret) {
 		t.Fatal("changed ML-KEM ciphertext returned the original secret")
+	}
+}
+
+func TestConcurrentKeyReuse(t *testing.T) {
+	t.Parallel()
+
+	key, err := GenerateKey()
+	mustSucceed(t, err)
+
+	public := key.PublicKey()
+	start := make(chan struct{})
+
+	const workers = 8
+
+	var group sync.WaitGroup
+
+	var results [workers]struct {
+		secret, recovered []byte
+		err               error
+	}
+
+	for index := range results {
+		group.Go(func() {
+			<-start
+
+			result := &results[index]
+
+			secret, ciphertext, err := public.Encapsulate()
+			if err != nil {
+				result.err = err
+
+				return
+			}
+
+			result.secret = secret
+			result.recovered, result.err = key.Decapsulate(ciphertext)
+		})
+	}
+
+	close(start)
+	group.Wait()
+
+	for _, result := range results {
+		mustSucceed(t, result.err)
+		requireBytes(t, "shared secret", result.recovered, result.secret)
 	}
 }
 
