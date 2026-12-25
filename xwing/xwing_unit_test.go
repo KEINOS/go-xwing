@@ -313,13 +313,13 @@ func TestComponentFailures(t *testing.T) {
 
 	seed := make([]byte, PrivateKeySize)
 	for _, testCase := range []struct {
-		pq, x   []byte
-		message string
+		mlkemSeed, x25519Seed []byte
+		message               string
 	}{
 		{nil, make([]byte, x25519Size), "import ML-KEM private key"},
 		{make([]byte, mlkem.SeedSize), nil, "import X25519 private key"},
 	} {
-		got, err := privateKeyFromComponents(seed, testCase.pq, testCase.x)
+		got, err := privateKeyFromComponents(seed, testCase.mlkemSeed, testCase.x25519Seed)
 		if got != nil || err == nil || !strings.Contains(err.Error(), testCase.message) {
 			t.Fatalf("private component: %v", err)
 		}
