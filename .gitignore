@@ -13,6 +13,7 @@
 # X-Wing implementation, tests, examples, and test vectors.
 !/xwing/
 !/xwing/xwing.go
+!/xwing/xwing_benchmark_test.go
 !/xwing/xwing_example_test.go
 !/xwing/xwing_unit_test.go
 !/xwing/testdata/

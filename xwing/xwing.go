@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 )
 
 const (
@@ -45,7 +46,7 @@ type PrivateKey struct {
 	seed   [PrivateKeySize]byte
 	pq     *mlkem.DecapsulationKey768
 	x      *ecdh.PrivateKey
-	public *PublicKey
+	public PublicKey
 }
 
 // GenerateKey creates a private key using the system CSPRNG.
@@ -86,7 +87,7 @@ func NewPrivateKey(seed []byte) (*PrivateKey, error) {
 		seed:   [PrivateKeySize]byte(seed),
 		pq:     mlkemKey,
 		x:      x25519Key,
-		public: &PublicKey{pq: mlkemKey.EncapsulationKey(), x: x25519Key.PublicKey()},
+		public: PublicKey{pq: mlkemKey.EncapsulationKey(), x: x25519Key.PublicKey()},
 	}, nil
 }
 
@@ -111,18 +112,18 @@ func NewPublicKey(encoded []byte) (*PublicKey, error) {
 
 // PublicKey returns a copy of the corresponding public key, or nil for an invalid receiver.
 func (k *PrivateKey) PublicKey() *PublicKey {
-	if k == nil || k.public == nil {
+	if k == nil || k.public.x == nil {
 		return nil
 	}
 
-	public := *k.public
+	public := k.public
 
 	return &public
 }
 
 // Bytes returns a copy of the secret seed, or nil for an invalid receiver.
 func (k *PrivateKey) Bytes() []byte {
-	if k.PublicKey() == nil {
+	if k == nil || k.public.x == nil {
 		return nil
 	}
 
@@ -135,7 +136,7 @@ func (k *PublicKey) Bytes() []byte {
 		return nil
 	}
 
-	return append(k.pq.Bytes(), k.x.Bytes()...)
+	return slices.Concat(k.pq.Bytes(), k.x.Bytes())
 }
 
 // Encapsulate uses the system CSPRNG and returns the shared secret first,
@@ -163,12 +164,12 @@ func (k *PublicKey) finishEncapsulation(ephemeral *ecdh.PrivateKey, secretPQ, ci
 
 	cipherX := ephemeral.PublicKey().Bytes()
 
-	return combine(secretPQ, secretX, cipherX, k.x.Bytes()), append(cipherPQ, cipherX...), nil
+	return combine(secretPQ, secretX, cipherX, k.x.Bytes()), slices.Concat(cipherPQ, cipherX), nil
 }
 
 // Decapsulate recovers the shared secret associated with ciphertext.
 func (k *PrivateKey) Decapsulate(ciphertext []byte) ([]byte, error) {
-	if k.PublicKey() == nil {
+	if k == nil || k.public.x == nil {
 		return nil, errPrivateKey
 	}
 
