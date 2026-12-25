@@ -1,6 +1,7 @@
 package xwing_test
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"fmt"
 	"log"
@@ -59,7 +60,7 @@ func ExampleNewPrivateKey() {
 		log.Fatal(err)
 	}
 
-	fmt.Println(restored.PublicKey() != nil)
+	fmt.Println(bytes.Equal(restored.PublicKey().Bytes(), original.PublicKey().Bytes()))
 	// Output: true
 }
 
