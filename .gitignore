@@ -27,3 +27,8 @@
 !/cmd/xwing/main.go
 !/cmd/xwing/files.go
 !/cmd/xwing/main_unit_test.go
+
+# GitHub Actions.
+!/.github/
+!/.github/workflows/
+!/.github/workflows/unit_test.yml

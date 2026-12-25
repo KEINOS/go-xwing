@@ -1,0 +1,58 @@
+name: Unit Test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit_test:
+    name: ${{ matrix.os }} / Go ${{ matrix.go.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        go:
+          - name: go.mod
+            file: go.mod
+          - name: latest
+            version: stable
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.go.file }}
+          go-version: ${{ matrix.go.version }}
+          cache: false
+
+      - name: Unit tests
+        run: go test -cover ./...
+
+      - name: Build CLI
+        run: go build -o xwing.exe ./cmd/xwing
+
+      - name: Smoke test
+        run: |
+          cli="$PWD/xwing.exe"
+          workdir=$(mktemp -d)
+          trap 'cd "$OLDPWD" && rm -f "$workdir"/{bob.key,bob.pub,alice.enc,alice.secret,bob.secret}; rmdir "$workdir"' EXIT
+          cd "$workdir"
+          "$cli" gen --private-key-out bob.key --public-key-out bob.pub
+          "$cli" enc --public-key-in bob.pub --encapsulation-out alice.enc --shared-secret-out alice.secret
+          "$cli" dec --private-key-in bob.key --encapsulation-in alice.enc --shared-secret-out bob.secret
+          test "$(wc -c < alice.secret)" -eq 32
+          cmp alice.secret bob.secret
+
+      - name: Lint
+        if: runner.os == 'Linux'
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
