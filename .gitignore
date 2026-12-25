@@ -1,7 +1,7 @@
 # Ignore everything unless explicitly allowed below.
 *
 
-# Repository configuration and entry points.
+# Repository configuration.
 !/.gitignore
 !/.editorconfig
 !/.golangci.yml
@@ -9,8 +9,6 @@
 !/.yamlfmt
 !/Makefile
 !/go.mod
-!/main.go
-!/main_unit_test.go
 
 # X-Wing implementation, tests, examples, and test vectors.
 !/xwing/
@@ -19,3 +17,10 @@
 !/xwing/xwing_unit_test.go
 !/xwing/testdata/
 !/xwing/testdata/draft-11.json
+
+# X-Wing command.
+!/cmd/
+!/cmd/xwing/
+!/cmd/xwing/main.go
+!/cmd/xwing/files.go
+!/cmd/xwing/main_unit_test.go
