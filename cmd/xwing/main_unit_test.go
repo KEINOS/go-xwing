@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/KEINOS/go-xwing/xwing"
 )
@@ -123,5 +125,26 @@ func TestInvalidFiles(t *testing.T) {
 	_, err = os.Stat(secret)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("invalid input produced a secret")
+	}
+}
+
+type failingReadCloser struct {
+	io.Reader
+
+	closeError error
+}
+
+func (f failingReadCloser) Close() error { return f.closeError }
+
+func TestReadFromErrors(t *testing.T) {
+	t.Parallel()
+
+	readError := io.ErrUnexpectedEOF
+	closeError := io.ErrClosedPipe
+	input := failingReadCloser{Reader: iotest.ErrReader(readError), closeError: closeError}
+
+	data, err := readFrom(input, "input", 32)
+	if data != nil || !errors.Is(err, readError) || !errors.Is(err, closeError) {
+		t.Fatalf("expected both read and close errors, got %v", err)
 	}
 }

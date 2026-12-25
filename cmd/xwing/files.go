@@ -22,6 +22,10 @@ func read(name string, size int64) ([]byte, error) {
 		return nil, fmt.Errorf("open %q: %w", name, err)
 	}
 
+	return readFrom(file, name, size)
+}
+
+func readFrom(file io.ReadCloser, name string, size int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(file, size+1))
 
 	err = errors.Join(err, file.Close())
