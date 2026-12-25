@@ -116,7 +116,9 @@ func privateKeyFromComponents(seed, mlkemSeed, x25519Seed []byte) (*PrivateKey, 
 	}, nil
 }
 
-// NewPublicKey parses and validates an encoded X-Wing public key.
+// NewPublicKey parses an encoded X-Wing public key and validates its ML-KEM component.
+// A low-order X25519 public key passes parsing. [PublicKey.Encapsulate]
+// rejects it when the X25519 shared secret is all zero.
 func NewPublicKey(encoded []byte) (*PublicKey, error) {
 	if len(encoded) != PublicKeySize {
 		return nil, errPublicKey
@@ -174,7 +176,8 @@ func (k *PublicKey) Bytes() []byte {
 }
 
 // Encapsulate uses the system CSPRNG and returns the shared secret first,
-// followed by its ciphertext.
+// followed by its ciphertext. It returns an error if the X25519 shared
+// secret is all zero.
 func (k *PublicKey) Encapsulate() ([]byte, []byte, error) {
 	if !k.isValid() {
 		return nil, nil, errPublicKey
@@ -220,6 +223,11 @@ func (k *PublicKey) finishEncapsulation(
 }
 
 // Decapsulate recovers the shared secret associated with ciphertext.
+// It returns an error if the X25519 shared secret is all zero, even for
+// a ciphertext of the correct length.
+//
+// ML-KEM uses implicit rejection. Modifying the ML-KEM component can
+// produce a different shared secret without an error.
 func (k *PrivateKey) Decapsulate(ciphertext []byte) ([]byte, error) {
 	if !k.isValid() {
 		return nil, errPrivateKey
