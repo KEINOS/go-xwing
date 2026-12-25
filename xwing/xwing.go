@@ -73,12 +73,16 @@ func NewPrivateKey(seed []byte) (*PrivateKey, error) {
 
 	expanded := sha3.SumSHAKE256(seed, mlkem.SeedSize+x25519Size)
 
-	mlkemKey, err := mlkem.NewDecapsulationKey768(expanded[:mlkem.SeedSize])
+	return privateKeyFromComponents(seed, expanded[:mlkem.SeedSize], expanded[mlkem.SeedSize:])
+}
+
+func privateKeyFromComponents(seed, pqSeed, xSeed []byte) (*PrivateKey, error) {
+	mlkemKey, err := mlkem.NewDecapsulationKey768(pqSeed)
 	if err != nil {
 		return nil, fmt.Errorf("xwing: import ML-KEM private key: %w", err)
 	}
 
-	x25519Key, err := ecdh.X25519().NewPrivateKey(expanded[mlkem.SeedSize:])
+	x25519Key, err := ecdh.X25519().NewPrivateKey(xSeed)
 	if err != nil {
 		return nil, fmt.Errorf("xwing: import X25519 private key: %w", err)
 	}
@@ -97,12 +101,16 @@ func NewPublicKey(encoded []byte) (*PublicKey, error) {
 		return nil, errPublicKey
 	}
 
-	mlkemKey, err := mlkem.NewEncapsulationKey768(encoded[:mlkem.EncapsulationKeySize768])
+	return publicKeyFromComponents(encoded[:mlkem.EncapsulationKeySize768], encoded[mlkem.EncapsulationKeySize768:])
+}
+
+func publicKeyFromComponents(pqEncoded, xEncoded []byte) (*PublicKey, error) {
+	mlkemKey, err := mlkem.NewEncapsulationKey768(pqEncoded)
 	if err != nil {
 		return nil, fmt.Errorf("xwing: import ML-KEM public key: %w", err)
 	}
 
-	x25519Key, err := ecdh.X25519().NewPublicKey(encoded[mlkem.EncapsulationKeySize768:])
+	x25519Key, err := ecdh.X25519().NewPublicKey(xEncoded)
 	if err != nil {
 		return nil, fmt.Errorf("xwing: import X25519 public key: %w", err)
 	}
@@ -146,7 +154,10 @@ func (k *PublicKey) Encapsulate() ([]byte, []byte, error) {
 		return nil, nil, errPublicKey
 	}
 
-	ephemeral, err := ecdh.X25519().GenerateKey(rand.Reader)
+	return k.encapsulate(ecdh.X25519().GenerateKey(rand.Reader))
+}
+
+func (k *PublicKey) encapsulate(ephemeral *ecdh.PrivateKey, err error) ([]byte, []byte, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("xwing: generate ephemeral key: %w", err)
 	}
@@ -177,8 +188,10 @@ func (k *PrivateKey) Decapsulate(ciphertext []byte) ([]byte, error) {
 		return nil, errCiphertext
 	}
 
-	cipherX := ciphertext[mlkem.CiphertextSize768:]
+	return k.decapsulate(ciphertext[:mlkem.CiphertextSize768], ciphertext[mlkem.CiphertextSize768:])
+}
 
+func (k *PrivateKey) decapsulate(cipherPQ, cipherX []byte) ([]byte, error) {
 	ephemeral, err := ecdh.X25519().NewPublicKey(cipherX)
 	if err != nil {
 		return nil, fmt.Errorf("xwing: import ephemeral key: %w", err)
@@ -189,7 +202,7 @@ func (k *PrivateKey) Decapsulate(ciphertext []byte) ([]byte, error) {
 		return nil, fmt.Errorf("xwing: decapsulate X25519: %w", err)
 	}
 
-	secretPQ, err := k.pq.Decapsulate(ciphertext[:mlkem.CiphertextSize768])
+	secretPQ, err := k.pq.Decapsulate(cipherPQ)
 	if err != nil {
 		return nil, fmt.Errorf("xwing: decapsulate ML-KEM: %w", err)
 	}

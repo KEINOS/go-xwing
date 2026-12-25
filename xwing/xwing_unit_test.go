@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/iotest"
 )
@@ -258,5 +259,64 @@ func TestPublicKeyAssignmentDoesNotChangePrivateKey(t *testing.T) {
 			mustSucceed(t, err)
 			requireBytes(t, "shared secret", recovered, secret)
 		})
+	}
+}
+
+func TestComponentFailures(t *testing.T) {
+	t.Parallel()
+
+	seed := make([]byte, PrivateKeySize)
+	for _, testCase := range []struct {
+		pq, x   []byte
+		message string
+	}{
+		{nil, make([]byte, x25519Size), "import ML-KEM private key"},
+		{make([]byte, mlkem.SeedSize), nil, "import X25519 private key"},
+	} {
+		got, err := privateKeyFromComponents(seed, testCase.pq, testCase.x)
+		if got != nil || err == nil || !strings.Contains(err.Error(), testCase.message) {
+			t.Fatalf("private component: %v", err)
+		}
+	}
+}
+
+func TestPublicComponentFailure(t *testing.T) {
+	t.Parallel()
+
+	key, err := NewPrivateKey(make([]byte, PrivateKeySize))
+	mustSucceed(t, err)
+
+	got, err := publicKeyFromComponents(key.public.pq.Bytes(), nil)
+	if got != nil || err == nil || !strings.Contains(err.Error(), "import X25519 public key") {
+		t.Fatalf("public component: %v", err)
+	}
+}
+
+func TestEphemeralKeyErrorPropagation(t *testing.T) {
+	t.Parallel()
+
+	key, err := NewPrivateKey(make([]byte, PrivateKeySize))
+	mustSucceed(t, err)
+
+	secret, ciphertext, err := key.PublicKey().encapsulate(nil, io.ErrClosedPipe)
+	if secret != nil || ciphertext != nil || !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("ephemeral key error: %v", err)
+	}
+}
+
+func TestDecapsulationComponentFailures(t *testing.T) {
+	t.Parallel()
+
+	key, err := NewPrivateKey(make([]byte, PrivateKeySize))
+	mustSucceed(t, err)
+
+	secret, err := key.decapsulate(nil, nil)
+	if secret != nil || err == nil || !strings.Contains(err.Error(), "import ephemeral key") {
+		t.Fatalf("ephemeral: %v", err)
+	}
+
+	secret, err = key.decapsulate(nil, key.public.x.Bytes())
+	if secret != nil || err == nil || !strings.Contains(err.Error(), "decapsulate ML-KEM") {
+		t.Fatalf("ciphertext: %v", err)
 	}
 }

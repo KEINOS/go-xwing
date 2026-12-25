@@ -47,7 +47,7 @@ type output struct {
 
 type destination struct {
 	root *os.Root
-	file *os.File
+	file io.WriteCloser
 	base string
 	data []byte
 }
@@ -76,7 +76,11 @@ func reserve(item output) (destination, error) {
 }
 
 // Reserve every path exclusively before writing any key material.
-func save(outputs ...output) (result error) {
+func save(outputs ...output) error {
+	return saveWithReserve(reserve, outputs...)
+}
+
+func saveWithReserve(reserveOutput func(output) (destination, error), outputs ...output) (result error) {
 	files := make([]destination, 0, len(outputs))
 	defer func() {
 		for _, dest := range files {
@@ -93,7 +97,7 @@ func save(outputs ...output) (result error) {
 	}()
 
 	for _, item := range outputs {
-		dest, err := reserve(item)
+		dest, err := reserveOutput(item)
 		if err != nil {
 			return err
 		}

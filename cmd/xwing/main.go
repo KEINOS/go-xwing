@@ -172,6 +172,11 @@ func help(out io.Writer, message string) error {
 
 func generate(files paths) error {
 	key, err := xwing.GenerateKey()
+
+	return saveGenerated(files, key, err)
+}
+
+func saveGenerated(files paths, key *xwing.PrivateKey, err error) error {
 	if err != nil {
 		return fmt.Errorf("generate key: %w", err)
 	}
@@ -205,6 +210,11 @@ func decapsulate(files paths) error {
 	}
 
 	key, err := xwing.NewPrivateKey(seed)
+
+	return decapsulateWithKey(files, key, err)
+}
+
+func decapsulateWithKey(files paths, key *xwing.PrivateKey, err error) error {
 	if err != nil {
 		return fmt.Errorf("read private key: %w", err)
 	}
