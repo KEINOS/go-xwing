@@ -77,10 +77,10 @@ func TestDraft11Encapsulation(t *testing.T) {
 			ephemeral, err := ecdh.X25519().NewPrivateKey(randomness[SharedSecretSize:])
 			mustSucceed(t, err)
 
-			secretPQ, cipherPQ, err := mlkemtest.Encapsulate768(key.pq, randomness[:SharedSecretSize])
+			mlkemSecret, mlkemCiphertext, err := mlkemtest.Encapsulate768(key.mlkemKey, randomness[:SharedSecretSize])
 			mustSucceed(t, err)
 
-			secret, ciphertext, err := key.finishEncapsulation(ephemeral, secretPQ, cipherPQ)
+			secret, ciphertext, err := key.finishEncapsulation(ephemeral, mlkemSecret, mlkemCiphertext)
 			mustSucceed(t, err)
 			requireBytes(t, "ciphertext", ciphertext, decodeHex(t, entry.CT))
 			requireBytes(t, "shared secret", secret, decodeHex(t, entry.SS))
@@ -286,7 +286,7 @@ func TestPublicComponentFailure(t *testing.T) {
 	key, err := NewPrivateKey(make([]byte, PrivateKeySize))
 	mustSucceed(t, err)
 
-	got, err := publicKeyFromComponents(key.public.pq.Bytes(), nil)
+	got, err := publicKeyFromComponents(key.public.mlkemKey.Bytes(), nil)
 	if got != nil || err == nil || !strings.Contains(err.Error(), "import X25519 public key") {
 		t.Fatalf("public component: %v", err)
 	}
@@ -315,7 +315,7 @@ func TestDecapsulationComponentFailures(t *testing.T) {
 		t.Fatalf("ephemeral: %v", err)
 	}
 
-	secret, err = key.decapsulate(nil, key.public.x.Bytes())
+	secret, err = key.decapsulate(nil, key.public.x25519Key.Bytes())
 	if secret != nil || err == nil || !strings.Contains(err.Error(), "decapsulate ML-KEM") {
 		t.Fatalf("ciphertext: %v", err)
 	}

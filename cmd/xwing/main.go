@@ -12,6 +12,7 @@ import (
 	"github.com/KEINOS/go-xwing/xwing"
 )
 
+// overview is the short help shown by "xwing" and "xwing -h".
 const overview = `xwing — experimental implementation of X-Wing Draft -11
 
 Usage: xwing <command> [options]
@@ -22,6 +23,7 @@ Usage: xwing <command> [options]
 Use xwing <command> -h for arguments or xwing --help for a complete example.
 `
 
+// details extends the help for --help with a complete example.
 const details = `
 Use raw binary files. All paths are required. Outputs must be new files.
 Keep private keys and shared secrets private. Exchange only the public key
@@ -42,6 +44,7 @@ This KEM does not encrypt messages or authenticate the sender.
 A successful dec operation alone does not confirm that the secrets match.
 `
 
+// Command line options. Each option takes one file path.
 const (
 	privateOut = "--private-key-out"
 	publicOut  = "--public-key-out"
@@ -52,47 +55,71 @@ const (
 	secretOut  = "--shared-secret-out"
 )
 
+// Process exit codes.
+const (
+	exitSuccess    = 0
+	exitFailure    = 1
+	exitUsageError = 2
+)
+
+// errUsage marks errors caused by invalid command line arguments.
+var errUsage = errors.New("invalid arguments")
+
+// paths maps each option, such as privateOut, to the file path given for it.
 type paths map[string]string
 
+// command describes a subcommand. Every option in options is required.
 type command struct {
 	name    string
 	options []string
 	execute func(paths) error
 }
 
+// lookup finds a subcommand by its short name or its long alias.
 func lookup(name string) (command, bool) {
+	var cmd command
+
 	switch name {
 	case "gen", "keygen":
-		return command{"gen", []string{privateOut, publicOut}, generate}, true
+		cmd.name = "gen"
+		cmd.options = []string{privateOut, publicOut}
+		cmd.execute = generate
 	case "enc", "encapsulate":
-		return command{"enc", []string{publicIn, encOut, secretOut}, encapsulate}, true
+		cmd.name = "enc"
+		cmd.options = []string{publicIn, encOut, secretOut}
+		cmd.execute = encapsulate
 	case "dec", "decapsulate":
-		return command{"dec", []string{privateIn, encIn, secretOut}, decapsulate}, true
+		cmd.name = "dec"
+		cmd.options = []string{privateIn, encIn, secretOut}
+		cmd.execute = decapsulate
 	default:
-		var empty command
-
-		return empty, false
+		return cmd, false
 	}
+
+	return cmd, true
 }
 
+// usage returns a one-line synopsis, such as
+// "Usage: xwing gen --private-key-out FILE --public-key-out FILE".
 func (cmd command) usage() string {
 	return "Usage: xwing " + cmd.name + " " + strings.Join(cmd.options, " FILE ") + " FILE\n"
 }
 
-var errUsage = errors.New("invalid arguments")
-
+// parse reads "--option FILE" and "--option=FILE" pairs from args. It
+// rejects unknown, repeated, and missing options.
 func (cmd command) parse(args []string) (paths, error) {
 	files := make(paths)
 
 	for len(args) > 0 {
-		option, value, inline := strings.Cut(args[0], "=")
+		option, value, hasInlineValue := strings.Cut(args[0], "=")
 		args = args[1:]
 
 		if !slices.Contains(cmd.options, option) || files[option] != "" {
 			return nil, fmt.Errorf("%w: unknown or repeated option %q", errUsage, option)
 		}
 
-		if !inline && len(args) > 0 {
+		// Without "=", the value is the next argument.
+		if !hasInlineValue && len(args) > 0 {
 			value, args = args[0], args[1:]
 		}
 
@@ -114,22 +141,23 @@ func (cmd command) parse(args []string) (paths, error) {
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
+// run executes the command line and returns the process exit code.
+// Help goes to out and errors go to diagnostic.
 func run(args []string, out, diagnostic io.Writer) int {
 	err := dispatch(args, out)
 	if err == nil {
-		return 0
+		return exitSuccess
 	}
 
 	_, _ = fmt.Fprintln(diagnostic, "xwing:", err)
 	if errors.Is(err, errUsage) {
-		const usageError = 2
-
-		return usageError
+		return exitUsageError
 	}
 
-	return 1
+	return exitFailure
 }
 
+// dispatch shows the requested help or runs the requested subcommand.
 func dispatch(args []string, out io.Writer) error {
 	if len(args) == 0 || slices.Equal(args, []string{"-h"}) {
 		return help(out, overview)
@@ -144,8 +172,10 @@ func dispatch(args []string, out io.Writer) error {
 		return fmt.Errorf("%w: unknown command %q (see xwing -h)", errUsage, args[0])
 	}
 
-	if len(args[1:]) == 1 {
-		switch args[1] {
+	subcommandArgs := args[1:]
+
+	if len(subcommandArgs) == 1 {
+		switch subcommandArgs[0] {
 		case "-h":
 			return help(out, cmd.usage())
 		case "--help":
@@ -153,7 +183,7 @@ func dispatch(args []string, out io.Writer) error {
 		}
 	}
 
-	files, err := cmd.parse(args[1:])
+	files, err := cmd.parse(subcommandArgs)
 	if err != nil {
 		return fmt.Errorf("%w\n%s", err, strings.TrimSpace(cmd.usage()))
 	}
@@ -161,6 +191,7 @@ func dispatch(args []string, out io.Writer) error {
 	return cmd.execute(files)
 }
 
+// help writes message to out.
 func help(out io.Writer, message string) error {
 	_, err := io.WriteString(out, message)
 	if err != nil {
@@ -170,12 +201,15 @@ func help(out io.Writer, message string) error {
 	return nil
 }
 
+// generate creates a key pair and saves both keys.
 func generate(files paths) error {
 	key, err := xwing.GenerateKey()
 
 	return saveGenerated(files, key, err)
 }
 
+// saveGenerated takes the result of key generation directly so that tests
+// can inject a key generation failure.
 func saveGenerated(files paths, key *xwing.PrivateKey, err error) error {
 	if err != nil {
 		return fmt.Errorf("generate key: %w", err)
@@ -184,6 +218,8 @@ func saveGenerated(files paths, key *xwing.PrivateKey, err error) error {
 	return save(output{files[privateOut], key.Bytes()}, output{files[publicOut], key.PublicKey().Bytes()})
 }
 
+// encapsulate creates a shared secret for the owner of a public key and
+// saves the secret and its encapsulation.
 func encapsulate(files paths) error {
 	encoded, err := read(files[publicIn], xwing.PublicKeySize)
 	if err != nil {
@@ -203,6 +239,8 @@ func encapsulate(files paths) error {
 	return save(output{files[secretOut], secret}, output{files[encOut], ciphertext})
 }
 
+// decapsulate recovers a shared secret from an encapsulation with a private
+// key and saves it.
 func decapsulate(files paths) error {
 	seed, err := read(files[privateIn], xwing.PrivateKeySize)
 	if err != nil {
@@ -214,6 +252,8 @@ func decapsulate(files paths) error {
 	return decapsulateWithKey(files, key, err)
 }
 
+// decapsulateWithKey takes the result of private key parsing directly so that
+// tests can inject a parsing failure.
 func decapsulateWithKey(files paths, key *xwing.PrivateKey, err error) error {
 	if err != nil {
 		return fmt.Errorf("read private key: %w", err)
