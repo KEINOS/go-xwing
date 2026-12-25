@@ -34,7 +34,7 @@ const (
 	xwingLabel = "\\.//^\\"
 	// combinerInputSize is the length of
 	// ML-KEM secret || X25519 secret || X25519 ciphertext || X25519 public key || label.
-	combinerInputSize = SharedSecretSize + 3*x25519Size + len(xwingLabel)
+	combinerInputSize = mlkem.SharedKeySize + 3*x25519Size + len(xwingLabel)
 )
 
 var (
